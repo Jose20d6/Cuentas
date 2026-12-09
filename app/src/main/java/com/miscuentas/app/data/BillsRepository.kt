@@ -159,12 +159,13 @@ class BillsRepository(private val context: Context, private val db: AppDatabase)
         return accs.size + all.size
     }
 
-    data class ImportSummary(val accounts: Int, val bills: Int, val errors: List<String>)
+    data class ImportSummary(val accounts: Int, val bills: Int, val errors: List<String>, val notes: List<String>)
 
     /** Importa combinando: las fijas se buscan por nombre y las del mes por nombre + mes. */
     suspend fun importCsv(uri: Uri): ImportSummary {
-        val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: error("No se pudo abrir el archivo")
+        val text = Csv.decode(bytes)
         val parsed = Csv.parse(text)
         val now = YearMonth.now()
         db.withTransaction {
@@ -203,7 +204,7 @@ class BillsRepository(private val context: Context, private val db: AppDatabase)
         }
         ensureMonth(now)
         changed()
-        return ImportSummary(parsed.accounts.size, parsed.bills.size, parsed.errors)
+        return ImportSummary(parsed.accounts.size, parsed.bills.size, parsed.errors, parsed.notes)
     }
 
     // ----

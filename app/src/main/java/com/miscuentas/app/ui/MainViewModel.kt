@@ -121,7 +121,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun importCsv(uri: Uri) = launchSafe {
         val r = repo.importCsv(uri)
         message("Importadas ${r.accounts} fijas y ${r.bills} cuentas del mes")
-        _importErrors.value = r.errors
+        _importErrors.value = r.errors.map { "No importada: $it" } + r.notes
     }
 
     fun clearImportErrors() { _importErrors.value = emptyList() }

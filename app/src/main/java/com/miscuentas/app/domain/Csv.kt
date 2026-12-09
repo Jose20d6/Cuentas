@@ -31,7 +31,43 @@ object Csv {
         /** null = no especificado (se vincula si existe una fija con ese nombre). */
         val recurring: Boolean?,
     )
-    data class ParseResult(val accounts: List<AccountRow>, val bills: List<BillRow>, val errors: List<String>)
+    data class ParseResult(
+        val accounts: List<AccountRow>,
+        val bills: List<BillRow>,
+        /** Filas que no se importaron. */
+        val errors: List<String>,
+        /** Filas importadas con algún supuesto (ej. sin día → fin de mes). */
+        val notes: List<String> = emptyList(),
+    )
+
+    /** Día que se usa para una fija sin día de vencimiento: el último del mes. */
+    const val END_OF_MONTH = 31
+
+    private val NAME_HEADERS = listOf("nombre", "cuenta", "concepto", "descripcion", "detalle", "servicio", "gasto", "item", "proveedor")
+
+    /**
+     * Pasa los bytes del archivo a texto. Excel en Windows suele guardar el CSV en Windows-1252
+     * (no UTF-8), y "Texto Unicode" en UTF-16. Un .xlsx/.xls no se puede leer y se avisa.
+     */
+    fun decode(bytes: ByteArray): String {
+        fun at(i: Int) = if (i < bytes.size) bytes[i].toInt() and 0xFF else -1
+        if (at(0) == 0x50 && at(1) == 0x4B) {
+            throw IllegalArgumentException("Es un archivo de Excel (.xlsx). En Excel usá Guardar como → CSV y subí ese archivo.")
+        }
+        if (at(0) == 0xD0 && at(1) == 0xCF) {
+            throw IllegalArgumentException("Es un archivo de Excel (.xls). En Excel usá Guardar como → CSV y subí ese archivo.")
+        }
+        if (at(0) == 0xFF && at(1) == 0xFE) return String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+        if (at(0) == 0xFE && at(1) == 0xFF) return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+        return try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        } catch (_: java.nio.charset.CharacterCodingException) {
+            String(bytes, charset("windows-1252"))
+        }
+    }
 
     fun export(accounts: List<RecurringAccount>, bills: List<Bill>): String = buildString {
         append('\uFEFF').append(HEADER).append("\r\n")
@@ -62,65 +98,82 @@ object Csv {
 
     fun parse(text: String): ParseResult {
         val clean = text.removePrefix("\uFEFF")
-        val firstLine = clean.lineSequence().firstOrNull { it.isNotBlank() } ?: return ParseResult(emptyList(), emptyList(), listOf("El archivo está vacío"))
-        val sep = if (firstLine.count { it == ';' } >= firstLine.count { it == ',' }) ';' else ','
+        val sample = clean.lineSequence().filter { it.isNotBlank() }.take(10).joinToString("\n")
+        if (sample.isEmpty()) return ParseResult(emptyList(), emptyList(), listOf("El archivo está vacío"))
+        val sep = if (sample.count { it == ';' } >= sample.count { it == ',' }) ';' else ','
         val records = splitRecords(clean, sep).filter { r -> r.any { it.isNotBlank() } }
-        if (records.isEmpty()) return ParseResult(emptyList(), emptyList(), listOf("El archivo está vacío"))
 
-        val header = records.first().map(::normalizeHeader)
+        // El encabezado es la primera fila que tiene una columna de nombre (puede haber un título arriba).
+        val headerIndex = records.take(10).indexOfFirst { r -> r.any { normalizeHeader(it) in NAME_HEADERS } }
+        if (headerIndex < 0) {
+            return ParseResult(
+                emptyList(), emptyList(),
+                listOf("No encontré la columna del nombre. La primera fila tiene que tener encabezados, por ejemplo: nombre;dia;monto"),
+            )
+        }
+        val header = records[headerIndex].map(::normalizeHeader)
         fun col(vararg names: String): Int = names.firstNotNullOfOrNull { n -> header.indexOf(n).takeIf { it >= 0 } } ?: -1
         val cTipo = col("tipo")
-        val cNombre = col("nombre", "cuenta", "concepto", "descripcion")
-        val cDia = col("dia_vencimiento", "dia", "diavencimiento", "dia_de_vencimiento")
-        val cMonto = col("monto", "importe", "monto_estimado", "valor", "total")
+        val cNombre = col(*NAME_HEADERS.toTypedArray())
+        val cDia = col("dia_vencimiento", "dia", "diavencimiento", "dia_de_vencimiento", "dia_venc")
+        val cMonto = col("monto", "importe", "monto_estimado", "valor", "total", "precio", "costo")
         val cActiva = col("activa", "activo")
-        val cVenc = col("vencimiento", "fecha_vencimiento", "fecha")
+        val cVenc = col("vencimiento", "fecha_vencimiento", "fecha", "vence", "venc")
         val cPagada = col("pagada", "pagado", "estado")
         val cFechaPago = col("fecha_pago", "fechapago")
         val cEstimado = col("monto_estimado", "estimado")
         val cFija = col("fija", "recurrente")
 
-        if (cNombre < 0) return ParseResult(emptyList(), emptyList(), listOf("Falta la columna \"nombre\""))
-
         val accounts = mutableListOf<AccountRow>()
         val bills = mutableListOf<BillRow>()
         val errors = mutableListOf<String>()
+        val notes = mutableListOf<String>()
 
-        records.drop(1).forEachIndexed { i, r ->
-            val line = i + 2
+        records.drop(headerIndex + 1).forEachIndexed { i, r ->
+            val line = headerIndex + i + 2
             fun get(c: Int) = if (c in r.indices) r[c].trim() else ""
             val name = get(cNombre)
             if (name.isEmpty()) return@forEachIndexed
+            // "Vencimiento" puede traer una fecha completa o sólo el día del mes.
+            val dueDate = parseDate(get(cVenc))
+            val day = get(cDia).toIntOrNull() ?: get(cVenc).toIntOrNull()
             val tipoRaw = normalizeHeader(get(cTipo))
             val tipo = when {
                 tipoRaw.startsWith("fij") || tipoRaw.startsWith("recurr") -> "FIJA"
                 tipoRaw.isNotEmpty() -> "MES"
-                get(cVenc).isNotEmpty() -> "MES"
+                dueDate != null -> "MES"
                 else -> "FIJA"
             }
             val amount = Money.parse(get(cMonto)) ?: Money.parse(get(cEstimado))
+            if (amount == null) { errors += "Línea $line ($name): monto inválido"; return@forEachIndexed }
             if (tipo == "FIJA") {
-                val day = get(cDia).toIntOrNull() ?: parseDate(get(cVenc))?.dayOfMonth
-                if (day == null || day !in 1..31) { errors += "Línea $line ($name): día de vencimiento inválido"; return@forEachIndexed }
-                if (amount == null) { errors += "Línea $line ($name): monto inválido"; return@forEachIndexed }
-                accounts += AccountRow(name, day, amount, parseBool(get(cActiva)) ?: true)
+                val raw = day ?: dueDate?.dayOfMonth
+                val dueDay = when {
+                    raw == null && get(cDia).isEmpty() && get(cVenc).isEmpty() -> {
+                        notes += "$name: sin día de vencimiento, quedó a fin de mes"
+                        END_OF_MONTH
+                    }
+                    raw == null || raw !in 1..31 -> {
+                        errors += "Línea $line ($name): día de vencimiento inválido"; return@forEachIndexed
+                    }
+                    else -> raw
+                }
+                accounts += AccountRow(name, dueDay, amount, parseBool(get(cActiva)) ?: true)
             } else {
-                val due = parseDate(get(cVenc))
-                if (due == null) { errors += "Línea $line ($name): fecha de vencimiento inválida"; return@forEachIndexed }
-                if (amount == null) { errors += "Línea $line ($name): monto inválido"; return@forEachIndexed }
+                if (dueDate == null) { errors += "Línea $line ($name): fecha de vencimiento inválida (usá dd/mm/aaaa)"; return@forEachIndexed }
                 val paid = parseBool(get(cPagada)) ?: false
                 bills += BillRow(
                     name = name,
-                    dueDate = due,
+                    dueDate = dueDate,
                     amount = amount,
                     estimatedAmount = Money.parse(get(cEstimado)) ?: amount,
                     paid = paid,
-                    paidDate = if (paid) parseDate(get(cFechaPago)) ?: due else null,
+                    paidDate = if (paid) parseDate(get(cFechaPago)) ?: dueDate else null,
                     recurring = parseBool(get(cFija)),
                 )
             }
         }
-        return ParseResult(accounts, bills, errors)
+        return ParseResult(accounts, bills, errors, notes)
     }
 
     fun parseBool(s: String): Boolean? = when (normalizeHeader(s)) {

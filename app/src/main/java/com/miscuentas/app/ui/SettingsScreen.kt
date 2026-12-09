@@ -156,7 +156,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier, onRequestPe
     if (importErrors.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = vm::clearImportErrors,
-            title = { Text("Filas no importadas (${importErrors.size})") },
+            title = { Text("Revisá la importación") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     importErrors.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
