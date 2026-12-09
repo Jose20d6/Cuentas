@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -161,7 +163,12 @@ private fun BillCard(bill: Bill, today: LocalDate, onToggle: () -> Unit, onClick
         colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(IntrinsicSize.Min)) {
+        // Franja de color: vencida / vence pronto se distinguen con cualquier tema.
+        if (status == BillStatus.OVERDUE || status == BillStatus.DUE_SOON) {
+            Box(Modifier.width(6.dp).fillMaxHeight().background(accent))
+        }
+        Row(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             PaidToggle(paid = bill.paid, onToggle = onToggle)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -197,6 +204,7 @@ private fun BillCard(bill: Bill, today: LocalDate, onToggle: () -> Unit, onClick
                     )
                 }
             }
+        }
         }
     }
 }

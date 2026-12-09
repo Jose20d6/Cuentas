@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +45,8 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier, onRequestPe
     val context = LocalContext.current
     val s by vm.settings.collectAsStateWithLifecycle()
     val importErrors by vm.importErrors.collectAsStateWithLifecycle()
+    val appearance by vm.appearance.collectAsStateWithLifecycle()
+    val isDark = appearance.isDark(isSystemInDarkTheme())
 
     // Re-chequear el permiso al volver de los ajustes del sistema.
     var resumeTick by remember { mutableIntStateOf(0) }
@@ -82,6 +85,9 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier, onRequestPe
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        AppearanceSection(appearance, isDark, vm::updateAppearance)
+
+        HorizontalDivider()
         Text("Notificaciones", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 
         if (!canPost) {

@@ -1,6 +1,9 @@
 package com.miscuentas.app.data
 
 import android.content.Context
+import com.miscuentas.app.ui.theme.Appearance
+import com.miscuentas.app.ui.theme.DarkMode
+import com.miscuentas.app.ui.theme.ThemePalette
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +37,24 @@ class SettingsRepository(context: Context) {
             .putInt("hour", s.hour)
             .apply()
         _state.value = s
+    }
+
+    private val _appearance = MutableStateFlow(readAppearance())
+    val appearance: StateFlow<Appearance> = _appearance.asStateFlow()
+
+    private fun readAppearance() = Appearance(
+        palette = ThemePalette.fromName(prefs.getString("palette", null)),
+        darkMode = DarkMode.entries.firstOrNull { it.name == prefs.getString("darkMode", null) } ?: DarkMode.SISTEMA,
+        amoled = prefs.getBoolean("amoled", false),
+    )
+
+    fun updateAppearance(a: Appearance) {
+        prefs.edit()
+            .putString("palette", a.palette.name)
+            .putString("darkMode", a.darkMode.name)
+            .putBoolean("amoled", a.amoled)
+            .apply()
+        _appearance.value = a
     }
 
     var notificationPermissionAsked: Boolean

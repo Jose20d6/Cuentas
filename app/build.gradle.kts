@@ -93,6 +93,7 @@ dependencies {
 
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)
+    implementation(libs.material.kolor)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

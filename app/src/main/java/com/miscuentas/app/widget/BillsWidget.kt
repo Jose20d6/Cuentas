@@ -30,6 +30,21 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider as GlanceColor
 import com.miscuentas.app.MainActivity
+import com.miscuentas.app.R
+import com.miscuentas.app.ui.theme.DarkMode
+import com.miscuentas.app.ui.theme.ThemePalette
+import com.miscuentas.app.ui.theme.colorSchemeFor
+import androidx.glance.ColorFilter
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.action.actionParametersOf
+import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.color.ColorProviders
+import androidx.glance.layout.Box
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
+import androidx.glance.layout.size
+import androidx.glance.material3.ColorProviders as m3ColorProviders
 import com.miscuentas.app.app
 import com.miscuentas.app.data.Bill
 import com.miscuentas.app.domain.BillStatus
@@ -60,8 +75,9 @@ class BillsWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val data = withContext(Dispatchers.IO) { load(context) }
+        val colors = widgetColors(context)
         provideContent {
-            GlanceTheme { WidgetContent(data) }
+            GlanceTheme(colors = colors ?: GlanceTheme.colors) { WidgetContent(data) }
         }
     }
 
@@ -117,6 +133,21 @@ internal fun WidgetContent(d: WidgetData) {
     }
 }
 
+/** Los colores del widget siguen el tema elegido en la app. */
+private fun widgetColors(context: Context): ColorProviders? {
+    val a = context.app.settings.appearance.value
+    if (a.palette == ThemePalette.DINAMICO && a.darkMode == DarkMode.SISTEMA && !a.amoled && ThemePalette.dynamicAvailable) {
+        return null // colores dinámicos por defecto de Glance
+    }
+    val light = colorSchemeFor(context, a.palette, dark = false)
+    val dark = colorSchemeFor(context, a.palette, dark = true, amoled = a.amoled)
+    return when (a.darkMode) {
+        DarkMode.SISTEMA -> m3ColorProviders(light = light, dark = dark)
+        DarkMode.CLARO -> m3ColorProviders(light = light, dark = light)
+        DarkMode.OSCURO -> m3ColorProviders(light = dark, dark = dark)
+    }
+}
+
 @Composable
 private fun BillRow(b: Bill, today: LocalDate) {
     val status = statusOf(b, today)
@@ -136,6 +167,22 @@ private fun BillRow(b: Bill, today: LocalDate) {
             Text(relativeDue(daysUntil(b.dueDate, today)), maxLines = 1, style = TextStyle(color = accent, fontSize = 11.sp))
         }
         Text(Money.format(b.amount), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+        // Botón ✓: marca la cuenta como pagada sin abrir la app.
+        Box(
+            modifier = GlanceModifier
+                .size(40.dp)
+                .cornerRadius(20.dp)
+                .clickable(actionRunCallback<MarkPaidAction>(actionParametersOf(MarkPaidAction.BillIdKey to b.id)))
+                .semantics { contentDescription = "Marcar ${b.name} como pagada" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                provider = ImageProvider(R.drawable.ic_widget_check),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
+                modifier = GlanceModifier.size(24.dp),
+            )
+        }
     }
 }
 

@@ -21,6 +21,12 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.miscuentas.app.App
 import com.miscuentas.app.ui.theme.MisCuentasTheme
+import com.miscuentas.app.ui.theme.Appearance
+import com.miscuentas.app.ui.theme.DarkMode
+import com.miscuentas.app.ui.theme.ThemePalette
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.onNodeWithContentDescription
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -87,10 +93,14 @@ class ScreensTest {
 
     private fun textShown(t: String) = compose.onAllNodesWithText(t).fetchSemanticsNodes().isNotEmpty()
 
-    private fun start() {
+    private fun start(appearance: Appearance = Appearance()) {
         // ViewModel explícito: la fábrica por defecto cachea la Application del primer test.
         val vm = MainViewModel(app)
-        compose.setContent { MisCuentasTheme { AppRoot(vm) } }
+        app.settings.updateAppearance(appearance)
+        compose.setContent {
+            val a by app.settings.appearance.collectAsState()
+            MisCuentasTheme(a) { AppRoot(vm) }
+        }
         eventually("lista cargada") { textShown("Alquiler") }
     }
 
@@ -128,6 +138,23 @@ class ScreensTest {
         compose.onNodeWithText("Ajustes").performClick()
         compose.onNodeWithText("Avisar el día del vencimiento").assertExists()
         shot("4-ajustes")
+    }
+
+    @Config(qualifiers = "w393dp-h851dp")
+    @Test fun themes() {
+        start(Appearance(ThemePalette.ATARDECER, DarkMode.CLARO))
+        shot("5-tema-atardecer")
+        app.settings.updateAppearance(Appearance(ThemePalette.LAVANDA, DarkMode.OSCURO, amoled = true))
+        compose.waitForIdle()
+        shot("6-tema-lavanda-amoled")
+        compose.onNodeWithText("Ajustes").performClick()
+        // Elegir un tema desde Ajustes
+        compose.onNodeWithContentDescription("Tema Océano").performClick()
+        eventually("tema guardado") { app.settings.appearance.value.palette == ThemePalette.OCEANO }
+        shot("7-ajustes-oceano-oscuro")
+        compose.onNodeWithText("Claro").performClick()
+        eventually("modo claro") { app.settings.appearance.value.darkMode == DarkMode.CLARO }
+        shot("8-ajustes-oceano-claro")
     }
 
     @Test fun editRealAmountAndAddOneOff() {

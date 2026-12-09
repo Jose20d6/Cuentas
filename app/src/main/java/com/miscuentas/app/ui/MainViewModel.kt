@@ -9,6 +9,9 @@ import com.miscuentas.app.data.Bill
 import com.miscuentas.app.data.NotificationSettings
 import com.miscuentas.app.data.RecurringAccount
 import com.miscuentas.app.notify.DueCheckWorker
+import com.miscuentas.app.ui.theme.Appearance
+import com.miscuentas.app.widget.BillsWidget
+import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -106,6 +109,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteRecurring(acc: RecurringAccount) = launchSafe {
         repo.deleteRecurring(acc)
         message("\"${acc.name}\" eliminada")
+    }
+
+    val appearance: StateFlow<Appearance> = settingsRepo.appearance
+
+    fun updateAppearance(a: Appearance) {
+        settingsRepo.updateAppearance(a)
+        viewModelScope.launch { runCatching { BillsWidget().updateAll(getApplication()) } }
     }
 
     fun updateSettings(s: NotificationSettings) {

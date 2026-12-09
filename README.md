@@ -15,7 +15,11 @@ App Android nativa (Kotlin + Jetpack Compose) para seguir las cuentas a pagar de
   elegida. Nunca se avisan cuentas pagadas. Desde la notificación se puede "Marcar pagada".
   Usa WorkManager (chequeo cada hora) y pide `POST_NOTIFICATIONS` en Android 13+. Si el teléfono estuvo
   apagado o en ahorro de batería, avisa al ponerse al día (hasta 3 días de atraso), una sola vez por aviso.
-- **Widget** (Glance): total a reservar, lo que falta pagar y los próximos 3 vencimientos.
+- **Widget** (Glance): total a reservar, lo que falta pagar y los próximos 3 vencimientos, con un botón ✓
+  para marcar cada una como pagada sin abrir la app. Se actualiza solo al cambiar algo en la app, cada hora
+  (con el chequeo de vencimientos) y cada 2 horas por el sistema. Usa los colores del tema elegido.
+- **Temas** (Ajustes → Apariencia): colores del fondo de pantalla (Android 12+), Bosque, Océano, Menta,
+  Lavanda, Frutilla, Atardecer, Miel y Grafito; modo Sistema / Claro / Oscuro y "Negro puro" para AMOLED.
 - **Datos locales** con Room. **Exportar / importar CSV** (Ajustes → Datos).
 - Interfaz en español y montos en formato argentino (`$ 12.345,67`).
 - minSdk 26, targetSdk 35. Pensada para Samsung con Android 13+.
