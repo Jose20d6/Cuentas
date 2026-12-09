@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Mis Cuentas</string>
+    <string name="widget_name">Cuentas del mes</string>
+    <string name="widget_description">Total a reservar, lo que falta pagar y los próximos vencimientos</string>
+</resources>

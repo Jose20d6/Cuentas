@@ -1,0 +1,5 @@
+﻿tipo;nombre;dia_vencimiento;monto;activa;vencimiento;pagada;fecha_pago;monto_estimado;fija
+FIJA;Alquiler;10;350000;si;;;;;
+FIJA;Luz;15;20000;si;;;;;
+FIJA;Internet;20;25000,50;si;;;;;
+MES;Patente auto;;45000;;17/12/2026;no;;;no
