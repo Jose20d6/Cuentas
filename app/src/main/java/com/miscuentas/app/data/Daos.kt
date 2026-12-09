@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import com.miscuentas.app.domain.MonthTotal
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -42,6 +43,18 @@ interface BillDao {
 
     @Query("SELECT * FROM bills WHERE paid = 0 AND skipped = 0 AND dueDate >= :from ORDER BY dueDate, name COLLATE NOCASE LIMIT :limit")
     suspend fun nextUnpaid(from: LocalDate, limit: Int): List<Bill>
+
+    /** Totales por mes; con [name] sólo los de esa cuenta. */
+    @Query(
+        """SELECT yearMonth, SUM(amount) AS total, SUM(CASE WHEN paid = 1 THEN amount ELSE 0 END) AS paid
+           FROM bills WHERE skipped = 0 AND (:name IS NULL OR name = :name COLLATE NOCASE)
+           GROUP BY yearMonth ORDER BY yearMonth"""
+    )
+    fun observeMonthlyTotals(name: String?): Flow<List<MonthTotal>>
+
+    /** Nombres de cuentas con historial, de mayor a menor gasto total. */
+    @Query("SELECT name FROM bills WHERE skipped = 0 GROUP BY name COLLATE NOCASE ORDER BY SUM(amount) DESC")
+    fun observeNames(): Flow<List<String>>
 
     @Query("SELECT * FROM bills WHERE accountId = :accountId AND paid = 0 AND yearMonth >= :fromYm")
     suspend fun unpaidOfAccountFrom(accountId: Long, fromYm: Int): List<Bill>

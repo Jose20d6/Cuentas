@@ -20,6 +20,16 @@ object Money {
         return (if (cents < 0) "-$ " else "$ ") + text
     }
 
+    /** Formato corto para ejes: $ 1,9 M · $ 450 mil · $ 800 */
+    fun compact(cents: Long): String {
+        val pesos = cents / 100.0
+        return when {
+            pesos >= 1_000_000 -> "$ " + DecimalFormat("#,##0.#", symbols).format(pesos / 1_000_000) + " M"
+            pesos >= 1_000 -> "$ " + DecimalFormat("#,##0", symbols).format(pesos / 1_000) + " mil"
+            else -> "$ " + DecimalFormat("#,##0", symbols).format(pesos)
+        }
+    }
+
     /** Valor editable sin separador de miles: 12345,5 / 12345 */
     fun plain(cents: Long): String =
         if (cents % 100 == 0L) (cents / 100).toString()

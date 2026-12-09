@@ -157,6 +157,31 @@ class ScreensTest {
         shot("8-ajustes-oceano-claro")
     }
 
+    @Config(qualifiers = "w393dp-h851dp")
+    @Test fun historyChart() {
+        // Meses anteriores ya pagados (la app sólo genera desde el mes actual)
+        runBlocking {
+            val dao = app.database.bills()
+            val luz = listOf(6_800_000L, 7_200_000L, 7_900_000L, 8_400_000L, 9_041_216L)
+            val gas = listOf(1_500_000L, 1_900_000L, 2_400_000L, 2_600_000L, 2_691_451L)
+            for (k in 1..5) {
+                val m = ym.minusMonths(k.toLong())
+                dao.insert(com.miscuentas.app.data.Bill(name = "Luz (Edenor)", yearMonth = m.year * 100 + m.monthValue, dueDate = m.atDay(10), estimatedAmount = luz[5 - k], amount = luz[5 - k], paid = true, paidDate = m.atDay(9)))
+                dao.insert(com.miscuentas.app.data.Bill(name = "Alquiler", yearMonth = m.year * 100 + m.monthValue, dueDate = m.atDay(7), estimatedAmount = 30_000_000L + k * 1_000_000L, amount = 30_000_000L + (5 - k) * 1_000_000L, paid = true, paidDate = m.atDay(7)))
+                dao.insert(com.miscuentas.app.data.Bill(name = "Gas", yearMonth = m.year * 100 + m.monthValue, dueDate = m.atDay(4), estimatedAmount = gas[5 - k], amount = gas[5 - k], paid = true, paidDate = m.atDay(4)))
+            }
+        }
+        start()
+        compose.onNodeWithText("Gastos").performClick()
+        eventually("gráfico") { textShown("Total por mes") }
+        shot("9-gastos")
+        compose.onNodeWithText("Luz (Edenor)").performClick()
+        eventually("filtro luz") { textShown("Luz (Edenor) por mes") }
+        shot("10-gastos-luz")
+        compose.onAllNodesWithText("Ver mes").onFirst().performClick()
+        eventually("vuelve al mes") { textShown("A reservar") }
+    }
+
     @Test fun editRealAmountAndAddOneOff() {
         start()
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Internet"))

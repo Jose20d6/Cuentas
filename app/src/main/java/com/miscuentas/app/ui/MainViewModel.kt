@@ -10,6 +10,7 @@ import com.miscuentas.app.data.NotificationSettings
 import com.miscuentas.app.data.RecurringAccount
 import com.miscuentas.app.notify.DueCheckWorker
 import com.miscuentas.app.ui.theme.Appearance
+import com.miscuentas.app.domain.MonthTotal
 import com.miscuentas.app.widget.BillsWidget
 import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,6 +50,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val settings: StateFlow<NotificationSettings> = settingsRepo.state
+
+    // ---- Historial ----
+    private val _historyFilter = MutableStateFlow<String?>(null)
+    val historyFilter: StateFlow<String?> = _historyFilter.asStateFlow()
+    fun setHistoryFilter(name: String?) { _historyFilter.value = name }
+
+    val monthlyTotals: StateFlow<List<MonthTotal>> = _historyFilter
+        .flatMapLatest { repo.observeMonthlyTotals(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val historyNames: StateFlow<List<String>> = repo.observeNames()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun goToMonth(ym: YearMonth) { _month.value = ym }
 
     private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 4)
     val messages: SharedFlow<UiMessage> = _messages

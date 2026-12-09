@@ -46,7 +46,7 @@ import com.miscuentas.app.notify.DueCheckWorker
 import com.miscuentas.app.notify.Notifications
 import java.time.YearMonth
 
-private enum class Tab(val label: String) { MONTH("Mes"), FIXED("Fijas"), SETTINGS("Ajustes") }
+private enum class Tab(val label: String) { MONTH("Mes"), FIXED("Fijas"), HISTORY("Gastos"), SETTINGS("Ajustes") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,6 +107,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                     },
                 )
                 Tab.FIXED -> TopAppBar(title = { Text("Cuentas fijas") })
+                Tab.HISTORY -> TopAppBar(title = { Text("Gastos por mes") })
                 Tab.SETTINGS -> TopAppBar(title = { Text("Ajustes") })
             }
         },
@@ -122,7 +123,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                     icon = { Icon(Icons.Filled.Add, null) },
                     text = { Text("Nueva fija") },
                 )
-                Tab.SETTINGS -> {}
+                Tab.HISTORY, Tab.SETTINGS -> {}
             }
         },
         bottomBar = {
@@ -136,6 +137,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                                 when (t) {
                                     Tab.MONTH -> Icons.Filled.DateRange
                                     Tab.FIXED -> Icons.Filled.Refresh
+                                    Tab.HISTORY -> BarChartIcon
                                     Tab.SETTINGS -> Icons.Filled.Settings
                                 },
                                 contentDescription = null,
@@ -152,6 +154,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         when (current) {
             Tab.MONTH -> MonthScreen(vm, modifier)
             Tab.FIXED -> AccountsScreen(vm, modifier)
+            Tab.HISTORY -> HistoryScreen(vm, onOpenMonth = { vm.goToMonth(it); tab = Tab.MONTH.ordinal }, modifier = modifier)
             Tab.SETTINGS -> SettingsScreen(vm, modifier, onRequestPermission = {
                 permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             })

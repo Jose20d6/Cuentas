@@ -31,6 +31,16 @@ class BillsRepository(private val context: Context, private val db: AppDatabase)
         if (generated.isNotEmpty()) bills.insertIgnore(generated)
     }
 
+    fun observeMonthlyTotals(name: String?) = bills.observeMonthlyTotals(name)
+    fun observeNames() = bills.observeNames()
+
+    /** Impagas para el widget: vencidas de los últimos 90 días hasta fin de mes (o 7 días adelante). */
+    suspend fun widgetBills(today: LocalDate): List<Bill> {
+        val end = maxOf(YearMonth.from(today).atEndOfMonth(), today.plusDays(7))
+        if (YearMonth.from(end) != YearMonth.from(today)) ensureMonth(YearMonth.from(end))
+        return bills.unpaidBetween(today.minusDays(90), end)
+    }
+
     suspend fun monthBills(ym: YearMonth): List<Bill> = bills.month(ym.toKey())
     suspend fun nextUnpaid(from: LocalDate, limit: Int) = bills.nextUnpaid(from, limit)
     suspend fun unpaidBetween(from: LocalDate, to: LocalDate) = bills.unpaidBetween(from, to)

@@ -5,18 +5,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.action.actionParametersOf
+import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.action.actionStartActivity
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.color.ColorProvider
+import androidx.glance.color.ColorProviders
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
@@ -24,37 +33,30 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.material3.ColorProviders as m3ColorProviders
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider as GlanceColor
 import com.miscuentas.app.MainActivity
 import com.miscuentas.app.R
+import com.miscuentas.app.app
+import com.miscuentas.app.data.Bill
+import com.miscuentas.app.domain.BillGroup
+import com.miscuentas.app.domain.BillStatus
+import com.miscuentas.app.domain.Money
+import com.miscuentas.app.domain.groupUpcoming
+import com.miscuentas.app.domain.monthName
+import com.miscuentas.app.domain.shortDate
+import com.miscuentas.app.domain.statusOf
+import com.miscuentas.app.domain.totalsOf
 import com.miscuentas.app.ui.theme.DarkMode
 import com.miscuentas.app.ui.theme.ThemePalette
 import com.miscuentas.app.ui.theme.colorSchemeFor
-import androidx.glance.ColorFilter
-import androidx.glance.Image
-import androidx.glance.ImageProvider
-import androidx.glance.action.actionParametersOf
-import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.color.ColorProviders
-import androidx.glance.layout.Box
-import androidx.glance.semantics.contentDescription
-import androidx.glance.semantics.semantics
-import androidx.glance.layout.size
-import androidx.glance.material3.ColorProviders as m3ColorProviders
-import com.miscuentas.app.app
-import com.miscuentas.app.data.Bill
-import com.miscuentas.app.domain.BillStatus
-import com.miscuentas.app.domain.Money
-import com.miscuentas.app.domain.dayMonth
-import com.miscuentas.app.domain.monthName
-import com.miscuentas.app.domain.relativeDue
-import com.miscuentas.app.domain.statusOf
-import com.miscuentas.app.domain.daysUntil
-import com.miscuentas.app.domain.totalsOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -64,7 +66,7 @@ internal data class WidgetData(
     val month: String,
     val toReserve: Long,
     val remaining: Long,
-    val next: List<Bill>,
+    val groups: List<BillGroup>,
     val today: LocalDate,
 )
 
@@ -91,7 +93,7 @@ class BillsWidget : GlanceAppWidget() {
             month = ym.monthName(),
             toReserve = totals.toReserve,
             remaining = totals.remaining,
-            next = repo.nextUnpaid(ym.atDay(1), 3),
+            groups = groupUpcoming(repo.widgetBills(today), today),
             today = today,
         )
     }
@@ -99,38 +101,49 @@ class BillsWidget : GlanceAppWidget() {
 
 @Composable
 internal fun WidgetContent(d: WidgetData) {
-    val onSurface = GlanceTheme.colors.onSurface
     val muted = GlanceTheme.colors.onSurfaceVariant
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(GlanceTheme.colors.widgetBackground)
             .cornerRadius(20.dp)
-            .padding(14.dp)
-            .clickable(actionStartActivity<MainActivity>()),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Text("Cuentas · ${d.month}", style = TextStyle(color = muted, fontSize = 12.sp, fontWeight = FontWeight.Medium))
-        Spacer(GlanceModifier.height(6.dp))
-        Row(modifier = GlanceModifier.fillMaxWidth()) {
-            Column(modifier = GlanceModifier.defaultWeight()) {
-                Text("A reservar", style = TextStyle(color = muted, fontSize = 11.sp))
-                Text(Money.format(d.toReserve), style = TextStyle(color = onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold))
-            }
-            Column(modifier = GlanceModifier.defaultWeight()) {
-                Text("Falta pagar", style = TextStyle(color = muted, fontSize = 11.sp))
-                Text(
-                    Money.format(d.remaining),
-                    style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 17.sp, fontWeight = FontWeight.Bold),
-                )
+        // Encabezado: abre la app
+        Column(modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity<MainActivity>())) {
+            Text("Cuentas · ${d.month}", style = TextStyle(color = muted, fontSize = 12.sp, fontWeight = FontWeight.Medium))
+            Row(modifier = GlanceModifier.fillMaxWidth().padding(top = 2.dp)) {
+                Column(modifier = GlanceModifier.defaultWeight()) {
+                    Text("A reservar", style = TextStyle(color = muted, fontSize = 11.sp))
+                    Text(Money.format(d.toReserve), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold))
+                }
+                Column(modifier = GlanceModifier.defaultWeight()) {
+                    Text("Falta pagar", style = TextStyle(color = muted, fontSize = 11.sp))
+                    Text(Money.format(d.remaining), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 16.sp, fontWeight = FontWeight.Bold))
+                }
             }
         }
-        Spacer(GlanceModifier.height(8.dp))
-        if (d.next.isEmpty()) {
+        Spacer(GlanceModifier.height(6.dp))
+        if (d.groups.isEmpty()) {
             Text("No hay cuentas pendientes", style = TextStyle(color = muted, fontSize = 13.sp))
         } else {
-            d.next.forEach { b -> BillRow(b, d.today) }
+            LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
+                d.groups.forEachIndexed { i, g ->
+                    item(itemId = -1L - i) { GroupHeader(g.title, first = i == 0) }
+                    items(g.bills, itemId = { it.id }) { b -> BillRow(b, d.today) }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun GroupHeader(title: String, first: Boolean) {
+    Text(
+        title,
+        style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+        modifier = GlanceModifier.fillMaxWidth().padding(top = if (first) 2.dp else 10.dp, bottom = 2.dp),
+    )
 }
 
 /** Los colores del widget siguen el tema elegido en la app. */
@@ -150,38 +163,42 @@ private fun widgetColors(context: Context): ColorProviders? {
 
 @Composable
 private fun BillRow(b: Bill, today: LocalDate) {
-    val status = statusOf(b, today)
-    val accent: GlanceColor = when (status) {
+    val dateColor: GlanceColor = when (statusOf(b, today)) {
         BillStatus.OVERDUE -> Red
         BillStatus.DUE_SOON -> Amber
         else -> GlanceTheme.colors.onSurfaceVariant
     }
     Row(
-        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp),
+        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(b.dueDate.dayMonth(), style = TextStyle(color = accent, fontSize = 12.sp, fontWeight = FontWeight.Medium))
-        Spacer(GlanceModifier.width(8.dp))
-        Column(modifier = GlanceModifier.defaultWeight()) {
-            Text(b.name, maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp))
-            Text(relativeDue(daysUntil(b.dueDate, today)), maxLines = 1, style = TextStyle(color = accent, fontSize = 11.sp))
-        }
-        Text(Money.format(b.amount), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium))
-        // Botón ✓: marca la cuenta como pagada sin abrir la app.
+        // Círculo: marca la cuenta como pagada sin abrir la app.
         Box(
             modifier = GlanceModifier
-                .size(40.dp)
-                .cornerRadius(20.dp)
+                .size(36.dp)
+                .cornerRadius(18.dp)
                 .clickable(actionRunCallback<MarkPaidAction>(actionParametersOf(MarkPaidAction.BillIdKey to b.id)))
                 .semantics { contentDescription = "Marcar ${b.name} como pagada" },
             contentAlignment = Alignment.Center,
         ) {
             Image(
-                provider = ImageProvider(R.drawable.ic_widget_check),
+                provider = ImageProvider(R.drawable.ic_widget_circle),
                 contentDescription = null,
-                colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
-                modifier = GlanceModifier.size(24.dp),
+                colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
+                modifier = GlanceModifier.size(22.dp),
             )
+        }
+        Spacer(GlanceModifier.width(6.dp))
+        Row(
+            modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>()),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                Text(b.name, maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp))
+                Text(Money.format(b.amount), maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp))
+            }
+            Spacer(GlanceModifier.width(6.dp))
+            Text(b.dueDate.shortDate(), maxLines = 1, style = TextStyle(color = dateColor, fontSize = 12.sp))
         }
     }
 }
