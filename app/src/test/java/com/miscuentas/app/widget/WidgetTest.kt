@@ -15,6 +15,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.miscuentas.app.App
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -131,6 +134,40 @@ class WidgetTest {
             return null
         }
         return scan(rv, 0)
+    }
+
+    /**
+     * Regresión: con la sesión del widget abierta, pagar la 2ª cuenta no la sacaba de la lista porque
+     * los datos se cargaban una sola vez. Ahora una misma suscripción tiene que ver los dos pagos.
+     */
+    @Test fun liveDataReflectsConsecutivePayments(): Unit = runBlocking {
+        val app: App = ApplicationProvider.getApplicationContext()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        val today = LocalDate.now()
+        val repo = app.repository
+        repo.addOneOff("Municipalidad Casa", 1_840_250, today.minusDays(2))
+        repo.addOneOff("Municipalidad Terreno", 2_093_150, today.minusDays(2))
+        val ids = repo.unpaidBetween(today.minusDays(2), today.minusDays(2)).associate { it.name to it.id }
+
+        val seen = java.util.concurrent.LinkedBlockingQueue<List<String>>()
+        val job = launch(Dispatchers.IO) {
+            widgetData(app, today).collect { d -> seen.put(d.groups.flatMap { g -> g.bills.map { it.name } }) }
+        }
+        fun next(cond: (List<String>) -> Boolean): List<String> {
+            val deadline = System.currentTimeMillis() + 10_000
+            while (System.currentTimeMillis() < deadline) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                val v = seen.poll(50, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+                if (cond(v)) return v
+            }
+            throw AssertionError("El widget no se actualizó")
+        }
+        next { it.size == 2 }
+        MarkPaidAction.markPaid(app, actionParametersOf(MarkPaidAction.BillIdKey to ids.getValue("Municipalidad Casa")))
+        assertEquals(listOf("Municipalidad Terreno"), next { it.size == 1 })
+        MarkPaidAction.markPaid(app, actionParametersOf(MarkPaidAction.BillIdKey to ids.getValue("Municipalidad Terreno")))
+        assertEquals(emptyList<String>(), next { it.isEmpty() })
+        job.cancel()
     }
 
     @Test fun markPaidActionPaysTheBill() = runBlocking {

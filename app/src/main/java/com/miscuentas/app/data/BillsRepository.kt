@@ -34,11 +34,21 @@ class BillsRepository(private val context: Context, private val db: AppDatabase)
     fun observeMonthlyTotals(name: String?) = bills.observeMonthlyTotals(name)
     fun observeNames() = bills.observeNames()
 
-    /** Impagas para el widget: vencidas de los últimos 90 días hasta fin de mes (o 7 días adelante). */
-    suspend fun widgetBills(today: LocalDate): List<Bill> {
-        val end = maxOf(YearMonth.from(today).atEndOfMonth(), today.plusDays(7))
+    /** Rango del widget: vencidas de los últimos 90 días hasta fin de mes (o 7 días adelante). */
+    private fun widgetRange(today: LocalDate) =
+        today.minusDays(90) to maxOf(YearMonth.from(today).atEndOfMonth(), today.plusDays(7))
+
+    /** Genera los meses que el widget necesita ver. */
+    suspend fun prepareWidget(today: LocalDate) {
+        ensureMonth(YearMonth.from(today))
+        val end = widgetRange(today).second
         if (YearMonth.from(end) != YearMonth.from(today)) ensureMonth(YearMonth.from(end))
-        return bills.unpaidBetween(today.minusDays(90), end)
+    }
+
+    /** Impagas para el widget, en vivo: emite de nuevo cada vez que cambia la base. */
+    fun observeWidgetBills(today: LocalDate): Flow<List<Bill>> {
+        val (from, to) = widgetRange(today)
+        return bills.observeUnpaidBetween(from, to)
     }
 
     suspend fun monthBills(ym: YearMonth): List<Bill> = bills.month(ym.toKey())

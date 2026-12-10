@@ -41,6 +41,9 @@ interface BillDao {
     @Query("SELECT * FROM bills WHERE paid = 0 AND skipped = 0 AND dueDate BETWEEN :from AND :to ORDER BY dueDate, name COLLATE NOCASE")
     suspend fun unpaidBetween(from: LocalDate, to: LocalDate): List<Bill>
 
+    @Query("SELECT * FROM bills WHERE paid = 0 AND skipped = 0 AND dueDate BETWEEN :from AND :to ORDER BY dueDate, name COLLATE NOCASE")
+    fun observeUnpaidBetween(from: LocalDate, to: LocalDate): Flow<List<Bill>>
+
     @Query("SELECT * FROM bills WHERE paid = 0 AND skipped = 0 AND dueDate >= :from ORDER BY dueDate, name COLLATE NOCASE LIMIT :limit")
     suspend fun nextUnpaid(from: LocalDate, limit: Int): List<Bill>
 

@@ -59,6 +59,14 @@ import com.miscuentas.app.ui.theme.ThemePalette
 import com.miscuentas.app.ui.theme.colorSchemeFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import com.miscuentas.app.ui.theme.Appearance
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -76,27 +84,36 @@ private val Red = ColorProvider(day = Color(0xFFBA1A1A), night = Color(0xFFFFB4A
 class BillsWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = withContext(Dispatchers.IO) { load(context) }
-        val colors = widgetColors(context)
+        val today = LocalDate.now()
+        withContext(Dispatchers.IO) { context.app.repository.prepareWidget(today) }
+        // La sesión del widget queda viva un rato después de cada toque: los datos tienen que llegar
+        // en vivo desde la base (Flow), no cargarse una sola vez, o un toque posterior repinta datos viejos.
+        val dataFlow = widgetData(context, today)
+        val initial = dataFlow.first()
+        val settings = context.app.settings
         provideContent {
+            val data by dataFlow.collectAsState(initial)
+            val appearance by settings.appearance.collectAsState()
+            val colors = remember(appearance) { widgetColors(context, appearance) }
             GlanceTheme(colors = colors ?: GlanceTheme.colors) { WidgetContent(data) }
         }
     }
+}
 
-    private suspend fun load(context: Context): WidgetData {
-        val repo = context.app.repository
-        val ym = YearMonth.now()
-        val today = LocalDate.now()
-        repo.ensureMonth(ym)
-        val totals = totalsOf(repo.monthBills(ym), today)
-        return WidgetData(
+/** Datos del widget que se actualizan solos cuando cambia la base (pagar, editar, importar...). */
+internal fun widgetData(context: Context, today: LocalDate): Flow<WidgetData> {
+    val repo = context.app.repository
+    val ym = YearMonth.from(today)
+    return combine(repo.observeMonth(ym), repo.observeWidgetBills(today)) { month, unpaid ->
+        val totals = totalsOf(month, today)
+        WidgetData(
             month = ym.monthName(),
             toReserve = totals.toReserve,
             remaining = totals.remaining,
-            groups = groupUpcoming(repo.widgetBills(today), today),
+            groups = groupUpcoming(unpaid, today),
             today = today,
         )
-    }
+    }.flowOn(Dispatchers.IO)
 }
 
 @Composable
@@ -147,8 +164,7 @@ private fun GroupHeader(title: String, first: Boolean) {
 }
 
 /** Los colores del widget siguen el tema elegido en la app. */
-private fun widgetColors(context: Context): ColorProviders? {
-    val a = context.app.settings.appearance.value
+private fun widgetColors(context: Context, a: Appearance): ColorProviders? {
     if (a.palette == ThemePalette.DINAMICO && a.darkMode == DarkMode.SISTEMA && !a.amoled && ThemePalette.dynamicAvailable) {
         return null // colores dinámicos por defecto de Glance
     }
